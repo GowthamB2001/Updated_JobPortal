@@ -30,11 +30,13 @@ namespace JobPortal.WebApi.Controllers
         }
 
         [HttpGet("jobseeker")]
-        public async Task<IActionResult> GetJobSeekerDashboard()
+        public async Task<IActionResult> GetJobSeekerDashboard([FromQuery] Guid? jobSeekerId = null)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                 ?? User.FindFirst("sub")?.Value;
-            Guid? seekerId = Guid.TryParse(userIdClaim, out var id) ? id : null;
+            Guid? seekerId = (jobSeekerId.HasValue && jobSeekerId.Value != Guid.Empty)
+                ? jobSeekerId
+                : (Guid.TryParse(userIdClaim, out var id) ? id : null);
 
             var result = await _mediator.Send(new GetJobSeekerDashboardQuery { JobSeekerId = seekerId });
 

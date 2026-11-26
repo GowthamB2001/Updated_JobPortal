@@ -215,6 +215,7 @@ namespace JobPortal.WebApi.Controllers
         }
         [HttpGet("Fulljoblist")]
         public async Task<IActionResult> GetAllJobList(
+            [FromQuery] Guid? jobSeekerId = null,
             [FromQuery] string? keyword = null,
             [FromQuery] string? role = null,
             [FromQuery] string? location = null,
@@ -226,7 +227,9 @@ namespace JobPortal.WebApi.Controllers
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                 ?? User.FindFirst("sub")?.Value;
-            Guid? seekerId = Guid.TryParse(userIdClaim, out var id) ? id : null;
+            Guid? seekerId = (jobSeekerId.HasValue && jobSeekerId.Value != Guid.Empty)
+                ? jobSeekerId
+                : (Guid.TryParse(userIdClaim, out var id) ? id : null);
 
             var result = await _mediator.Send(new GetAllJobsQuery
             {
@@ -262,11 +265,13 @@ namespace JobPortal.WebApi.Controllers
         }
 
         [HttpGet("dashboard")]
-        public async Task<IActionResult> GetDashboard()
+        public async Task<IActionResult> GetDashboard([FromQuery] Guid? jobSeekerId = null)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                 ?? User.FindFirst("sub")?.Value;
-            Guid? seekerId = Guid.TryParse(userIdClaim, out var id) ? id : null;
+            Guid? seekerId = (jobSeekerId.HasValue && jobSeekerId.Value != Guid.Empty)
+                ? jobSeekerId
+                : (Guid.TryParse(userIdClaim, out var id) ? id : null);
 
             var result = await _mediator.Send(new GetJobSeekerDashboardQuery { JobSeekerId = seekerId });
 

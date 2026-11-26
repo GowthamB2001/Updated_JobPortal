@@ -91,38 +91,16 @@ namespace JobPortal.Application.Features.Dashboard.Queries.GetJobSeekerDashboard
                 savedJobIds = await _unitOfWork.SavedJobs.GetSavedJobIdsAsync(profile.Id);
             }
 
-            // 5. Similar Jobs — only jobs matching seeker's skills or role
+            // 5. Similar Jobs & Dynamic Matching
+            var activeJobs = allJobs
+                .Where(j => j.IsActive && !j.IsDeleted && j.ExpiryDate > nowUtc)
+                .ToList();
+
             List<JobListDto> similarJobs;
             if (profile != null)
             {
-                var seekerSkills = (profile.KeySkills ?? "")
-                    .Split(new[] { ',', ';', '/', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(s => s.Trim().ToLower())
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .ToList();
-
-                var seekerRole = profile.JobRole?.Trim().ToLower() ?? "";
-
-                var matchingJobs = allJobs.Where(j =>
-                {
-                    // Check skill match
-                    var jobSkills = j.JobSkills?
-                        .Select(x => x.SkillName.Trim().ToLower())
-                        .ToList() ?? new List<string>();
-
-                    bool hasSkillMatch = jobSkills.Any(js =>
-                        seekerSkills.Any(ss => js.Contains(ss) || ss.Contains(js)));
-
-                    // Check role/title match
-                    bool hasRoleMatch = !string.IsNullOrWhiteSpace(seekerRole)
-                        && !string.IsNullOrWhiteSpace(j.Title)
-                        && (j.Title.Trim().ToLower().Contains(seekerRole)
-                            || seekerRole.Contains(j.Title.Trim().ToLower()));
-
-                    return hasSkillMatch || hasRoleMatch;
-                }).ToList();
-
-                similarJobs = matchingJobs
+                // Map all active jobs with real-time match scoring
+                similarJobs = activeJobs
                     .Select(j => JobMappingHelper.MapToJobListDto(j, profile, allApplications, savedJobIds))
                     .OrderByDescending(j => j.MatchPercentage)
                     .ThenByDescending(j => j.PostedOn)
@@ -130,17 +108,46 @@ namespace JobPortal.Application.Features.Dashboard.Queries.GetJobSeekerDashboard
             }
             else
             {
-                similarJobs = new List<JobListDto>();
+                similarJobs = activeJobs
+                    .Select(j => JobMappingHelper.MapToJobListDto(j, null, allApplications, savedJobIds))
+                    .OrderByDescending(j => j.PostedOn)
+                    .ToList();
             }
 
-            // 6. Matches Today Summary (Real count)
-            int matchingCount = similarJobs.Count(j => j.MatchPercentage >= 70);
-            string matchesSummary = matchingCount switch
+            // 6. Matches Today Summary (Dynamic real count)
+            // Count active jobs that genuinely align with seeker skills & role (MatchPercentage >= 40)
+            int matchingCount = profile != null
+                ? similarJobs.Count(j => j.MatchPercentage >= 40)
+                : 0;
+
+            string matchesSummary;
+            if (profile != null)
             {
-                0 => "0 jobs match you today",
-                1 => "1 job matches you today",
-                _ => $"{matchingCount} jobs match you today"
-            };
+                if (matchingCount > 0)
+                {
+                    matchesSummary = matchingCount == 1
+                        ? "1 job matches you today"
+                        : $"{matchingCount} jobs match you today";
+                }
+                else if (postedTodayCount > 0)
+                {
+                    matchesSummary = postedTodayCount == 1
+                        ? "1 new job posted today"
+                        : $"{postedTodayCount} new jobs posted today";
+                }
+                else
+                {
+                    matchesSummary = activeJobs.Count > 0
+                        ? $"{activeJobs.Count} active {(activeJobs.Count == 1 ? "job" : "jobs")} available today"
+                        : "0 jobs match you today";
+                }
+            }
+            else
+            {
+                matchesSummary = activeJobs.Count > 0
+                    ? $"{activeJobs.Count} active {(activeJobs.Count == 1 ? "job" : "jobs")} available today"
+                    : "0 jobs available today";
+            }
 
             // 7. Unread Notifications Count
             int unreadNotifications = 0;
