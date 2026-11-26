@@ -27,15 +27,44 @@ namespace JobPortal.Application.Features.RegisterJobSeeker.Command.UpdateJobSeek
             if (profile == null)
                 throw new Exception("Job Seeker not found.");
 
+            // Fallbacks for backward compatibility
+            var yearsOfExp = request.YearsOfExperience;
+            if (!yearsOfExp.HasValue && (request.TotalExperienceYears.HasValue || request.TotalExperienceMonths.HasValue))
+            {
+                yearsOfExp = (request.TotalExperienceYears ?? 0) + Math.Round((request.TotalExperienceMonths ?? 0) / 12.0m, 2);
+            }
+
+            var lastMonthSal = request.LastMonthSalary;
+            if (!lastMonthSal.HasValue && request.LastCompanySalary.HasValue)
+            {
+                lastMonthSal = Math.Round(request.LastCompanySalary.Value / 12.0m, 2);
+            }
+
+            var lastRoleDesig = request.LastRoleDesignation;
+            if (string.IsNullOrWhiteSpace(lastRoleDesig) && request.Companies != null && request.Companies.Any())
+            {
+                lastRoleDesig = request.Companies.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Designation))?.Designation;
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.MobileNo))
+            {
+                var mobileExists = await _unitOfWork.JobSeekerProfile.GetByMobileNoAsync(request.MobileNo);
+                if (mobileExists != null && mobileExists.Id != profile.Id)
+                {
+                    throw new Exception("Mobile number already registered to another account.");
+                }
+                profile.MobileNo = request.MobileNo;
+            }
+
             profile.Name = request.Name;
             profile.Gender = request.Gender;
             profile.Education = request.Education;
             profile.Language = request.Language;
             profile.KeySkills = request.KeySkills;
             profile.WorkExperience = request.WorkExperience;
-            profile.YearsOfExperience = request.YearsOfExperience;
-            profile.LastRoleDesignation = request.LastRoleDesignation;
-            profile.LastMonthSalary = request.LastMonthSalary;
+            profile.YearsOfExperience = yearsOfExp ?? profile.YearsOfExperience;
+            profile.LastRoleDesignation = lastRoleDesig ?? profile.LastRoleDesignation;
+            profile.LastMonthSalary = lastMonthSal ?? profile.LastMonthSalary;
             profile.PreferredLocation = request.PreferredLocation;
             profile.JobRole = request.JobRole;
             profile.LookingFor = request.LookingFor;

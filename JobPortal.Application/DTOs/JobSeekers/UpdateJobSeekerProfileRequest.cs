@@ -11,6 +11,8 @@ namespace JobPortal.Application.DTOs.JobSeekers
     {
         public string Name { get; set; }
 
+        public string? MobileNo { get; set; }
+
         public string Gender { get; set; }
 
         public string Education { get; set; }
