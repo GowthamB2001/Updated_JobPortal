@@ -27,10 +27,22 @@ namespace JobPortal.Application.Features.Jobs.Queries.GetAllJobs
         {
             JobSeekerProfile? profile = null;
             IReadOnlyCollection<Guid>? savedJobIds = null;
-            if (request.JobSeekerId.HasValue)
+            if (request.JobSeekerId.HasValue && request.JobSeekerId.Value != Guid.Empty)
             {
                 profile = await _unitOfWork.JobSeekerProfile.GetByIdAsync(request.JobSeekerId.Value);
-                savedJobIds = await _unitOfWork.SavedJobs.GetSavedJobIdsAsync(request.JobSeekerId.Value);
+                if (profile == null)
+                {
+                    var googleLogin = await _unitOfWork.GoogleLogin.GetByIdAsync(request.JobSeekerId.Value);
+                    if (googleLogin?.JobSeekerProfileId != null)
+                    {
+                        profile = await _unitOfWork.JobSeekerProfile.GetByIdAsync(googleLogin.JobSeekerProfileId.Value);
+                    }
+                }
+
+                if (profile != null)
+                {
+                    savedJobIds = await _unitOfWork.SavedJobs.GetSavedJobIdsAsync(profile.Id);
+                }
             }
 
             var jobs = await _unitOfWork.Jobs.GetAllJobsAsync();

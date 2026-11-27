@@ -8,6 +8,95 @@ namespace JobPortal.Application.Features.Jobs.Common
 {
     public static class JobMappingHelper
     {
+        public static bool IsSkillOrRoleMatch(Job job, JobSeekerProfile? profile)
+        {
+            if (profile == null) return false;
+
+            var seekerSkills = (profile.KeySkills ?? "")
+                .Split(new[] { ',', ';', '/', '|', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim().ToLower())
+                .Where(s => s.Length > 1)
+                .Distinct()
+                .ToList();
+
+            var seekerRole = (profile.JobRole ?? "").Trim().ToLower();
+
+            if (seekerSkills.Count == 0 && string.IsNullOrWhiteSpace(seekerRole))
+                return false;
+
+            var jobSkills = (job.JobSkills ?? new List<JobSkill>())
+                .Select(s => s.SkillName.Trim().ToLower())
+                .Where(s => s.Length > 1)
+                .Distinct()
+                .ToList();
+
+            var jobTitle = (job.Title ?? "").Trim().ToLower();
+            var jobDesc = (job.JobDescription ?? "").Trim().ToLower();
+            var aboutRole = (job.AboutTheRole ?? "").Trim().ToLower();
+
+            // 1. Direct or partial skill overlap
+            if (seekerSkills.Count > 0 && jobSkills.Count > 0)
+            {
+                bool hasSkillOverlap = jobSkills.Any(js =>
+                    seekerSkills.Any(ss =>
+                        js == ss ||
+                        js.Contains(ss) ||
+                        ss.Contains(js) ||
+                        (js.Length >= 3 && ss.Length >= 3 && (js.StartsWith(ss) || ss.StartsWith(js)))));
+
+                if (hasSkillOverlap) return true;
+
+                // Word boundary check (e.g. "ui/ux design" vs "ui/ux")
+                bool wordMatch = jobSkills.Any(js =>
+                {
+                    var jsWords = js.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                    return seekerSkills.Any(ss =>
+                    {
+                        var ssWords = ss.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                        return jsWords.Any(jw => ssWords.Any(sw => jw == sw || (jw.Length > 3 && sw.Length > 3 && (jw.Contains(sw) || sw.Contains(jw)))));
+                    });
+                });
+
+                if (wordMatch) return true;
+            }
+
+            // 2. Seeker skill mentioned in Job Title or Job Description
+            if (seekerSkills.Count > 0)
+            {
+                bool skillInText = seekerSkills.Any(ss =>
+                    (!string.IsNullOrWhiteSpace(jobTitle) && (jobTitle.Contains(ss) || ss.Contains(jobTitle))) ||
+                    (ss.Length >= 3 && (jobDesc.Contains(ss) || aboutRole.Contains(ss))));
+
+                if (skillInText) return true;
+            }
+
+            // 3. Job skill mentioned in Seeker profile
+            if (jobSkills.Count > 0)
+            {
+                var profileSkillsLower = (profile.KeySkills ?? "").ToLower();
+                bool jobSkillInProfile = jobSkills.Any(js =>
+                    (!string.IsNullOrWhiteSpace(profileSkillsLower) && profileSkillsLower.Contains(js)) ||
+                    (!string.IsNullOrWhiteSpace(seekerRole) && (seekerRole.Contains(js) || js.Contains(seekerRole))));
+
+                if (jobSkillInProfile) return true;
+            }
+
+            // 4. Seeker Role matches Job Title
+            if (!string.IsNullOrWhiteSpace(seekerRole) && !string.IsNullOrWhiteSpace(jobTitle))
+            {
+                if (jobTitle == seekerRole || jobTitle.Contains(seekerRole) || seekerRole.Contains(jobTitle))
+                    return true;
+
+                var rWords = seekerRole.Split(new[] { ' ', '-', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Where(w => w.Length > 2 && w != "developer" && w != "engineer" && w != "junior" && w != "senior")
+                    .ToList();
+                if (rWords.Count > 0 && rWords.Any(rw => jobTitle.Contains(rw)))
+                    return true;
+            }
+
+            return false;
+        }
+
         public static JobListDto MapToJobListDto(
             Job job,
             JobSeekerProfile? profile,
@@ -35,53 +124,94 @@ namespace JobPortal.Application.Features.Jobs.Common
                     .Distinct()
                     .ToList();
 
+                var jobTitle = (job.Title ?? "").Trim().ToLower();
+                var jobText = $"{jobTitle} {job.JobDescription} {job.AboutTheRole}".ToLower();
+
                 // 1. Skill Match (Up to 60%)
                 double skillScore = 0.0;
-                int matchedSkillCount = 0;
-
-                if (jobSkillsLower.Count > 0)
+                if (seekerSkills.Count > 0)
                 {
-                    foreach (var js in jobSkillsLower)
-                    {
-                        // Direct or substring match
-                        bool isMatch = seekerSkills.Any(ss =>
-                            js == ss ||
-                            js.Contains(ss) ||
-                            ss.Contains(js) ||
-                            (js.Length >= 3 && ss.Length >= 3 && (js.StartsWith(ss) || ss.StartsWith(js))));
-
-                        // Word boundary match (e.g. "ui/ux design" vs "ui/ux")
-                        if (!isMatch)
-                        {
-                            var jsWords = js.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
-                            isMatch = seekerSkills.Any(ss =>
-                            {
-                                var ssWords = ss.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
-                                return jsWords.Any(jw => ssWords.Any(sw => jw == sw || (jw.Length > 3 && sw.Length > 3 && (jw.Contains(sw) || sw.Contains(jw)))));
-                            });
-                        }
-
-                        if (isMatch)
-                        {
-                            matchedSkillCount++;
-                        }
-                    }
-
-                    double ratio = (double)matchedSkillCount / jobSkillsLower.Count;
-                    skillScore = ratio * 60.0;
-                }
-                else if (seekerSkills.Count > 0)
-                {
-                    // Fallback: search seeker skills in job title and description
-                    var jobText = $"{job.Title} {job.JobDescription}".ToLower();
+                    int seekerMatched = 0;
                     foreach (var ss in seekerSkills)
                     {
-                        if (jobText.Contains(ss))
+                        bool matched = false;
+
+                        // Check against job skills
+                        if (jobSkillsLower.Count > 0)
                         {
-                            matchedSkillCount++;
+                            matched = jobSkillsLower.Any(js =>
+                                js == ss ||
+                                js.Contains(ss) ||
+                                ss.Contains(js) ||
+                                (js.Length >= 3 && ss.Length >= 3 && (js.StartsWith(ss) || ss.StartsWith(js))));
+
+                            if (!matched)
+                            {
+                                var ssWords = ss.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                                matched = jobSkillsLower.Any(js =>
+                                {
+                                    var jsWords = js.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                                    return jsWords.Any(jw => ssWords.Any(sw => jw == sw || (jw.Length > 3 && sw.Length > 3 && (jw.Contains(sw) || sw.Contains(jw)))));
+                                });
+                            }
+                        }
+
+                        // Also check if seeker skill is in job title (e.g. "ios" in "iOS Developer") or job text
+                        if (!matched)
+                        {
+                            if (!string.IsNullOrWhiteSpace(jobTitle) && (jobTitle.Contains(ss) || ss.Contains(jobTitle)))
+                            {
+                                matched = true;
+                            }
+                            else if (ss.Length >= 3 && jobText.Contains(ss))
+                            {
+                                matched = true;
+                            }
+                        }
+
+                        if (matched)
+                        {
+                            seekerMatched++;
                         }
                     }
-                    skillScore = Math.Min(60.0, ((double)matchedSkillCount / Math.Max(seekerSkills.Count, 1)) * 60.0);
+
+                    int jobSkillsMatched = 0;
+                    if (jobSkillsLower.Count > 0)
+                    {
+                        foreach (var js in jobSkillsLower)
+                        {
+                            bool matched = seekerSkills.Any(ss =>
+                                js == ss ||
+                                js.Contains(ss) ||
+                                ss.Contains(js) ||
+                                (js.Length >= 3 && ss.Length >= 3 && (js.StartsWith(ss) || ss.StartsWith(js))));
+
+                            if (!matched)
+                            {
+                                var jsWords = js.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                                matched = seekerSkills.Any(ss =>
+                                {
+                                    var ssWords = ss.Split(new[] { ' ', '/', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+                                    return jsWords.Any(jw => ssWords.Any(sw => jw == sw || (jw.Length > 3 && sw.Length > 3 && (jw.Contains(sw) || sw.Contains(jw)))));
+                                });
+                            }
+
+                            if (!matched && !string.IsNullOrWhiteSpace(profile.JobRole) && profile.JobRole.ToLower().Contains(js))
+                            {
+                                matched = true;
+                            }
+
+                            if (matched)
+                            {
+                                jobSkillsMatched++;
+                            }
+                        }
+                    }
+
+                    double seekerRatio = (double)seekerMatched / seekerSkills.Count;
+                    double jobRatio = jobSkillsLower.Count > 0 ? (double)jobSkillsMatched / jobSkillsLower.Count : seekerRatio;
+                    double combinedRatio = Math.Max(seekerRatio, (seekerRatio * 0.5) + (jobRatio * 0.5));
+                    skillScore = combinedRatio * 60.0;
                 }
 
                 // 2. Role / Title Relevance (Up to 25%)
