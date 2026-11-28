@@ -1,3 +1,4 @@
+using JobPortal.Application.Contracts.Infrastructure;
 using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Domain.Domain.Entities;
 using MediatR;
@@ -13,11 +14,14 @@ namespace JobPortal.Application.Features.JobRenewals.Commands.RenewJob
          : IRequestHandler<RenewJobCommand, Guid>
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IPushNotificationService _pushNotificationService;
 
         public RenewJobCommandHandler(
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            IPushNotificationService pushNotificationService)
         {
             _unitOfWork = unitOfWork;
+            _pushNotificationService = pushNotificationService;
         }
 
         public async Task<Guid> Handle(
@@ -42,6 +46,7 @@ namespace JobPortal.Application.Features.JobRenewals.Commands.RenewJob
                 await _unitOfWork.JobRenewals
                     .GetByJobIdAsync(request.JobId);
 
+            Guid resultId;
             if (existingRenewal == null)
             {
                 var renewal = new JobRenewal
@@ -57,21 +62,65 @@ namespace JobPortal.Application.Features.JobRenewals.Commands.RenewJob
                     .AddAsync(renewal);
 
                 await _unitOfWork.SaveChangesAsync();
+                resultId = renewal.Id;
+            }
+            else
+            {
+                existingRenewal.RenewalDays = request.RenewalDays;
+                existingRenewal.RenewalEndDate =
+                    DateTime.UtcNow.AddDays(request.RenewalDays);
+                existingRenewal.RenewedCount++;
 
-                return renewal.Id;
+                await _unitOfWork.JobRenewals
+                    .UpdateAsync(existingRenewal);
+
+                await _unitOfWork.SaveChangesAsync();
+                resultId = existingRenewal.Id;
             }
 
-            existingRenewal.RenewalDays = request.RenewalDays;
-            existingRenewal.RenewalEndDate =
-                DateTime.UtcNow.AddDays(request.RenewalDays);
-            existingRenewal.RenewedCount++;
+            // Send Push Notification to Job Seekers about renewed job
+            try
+            {
+                var savedJobUserIds = (await _unitOfWork.SavedJobs.GetAllAsync())
+                    .Where(s => s.JobId == job.Id)
+                    .Select(s => s.JobSeekerProfileId)
+                    .Distinct()
+                    .ToList();
 
-            await _unitOfWork.JobRenewals
-                .UpdateAsync(existingRenewal);
+                if (savedJobUserIds.Any())
+                {
+                    await _pushNotificationService.SendNotificationToUsersAsync(
+                        savedJobUserIds,
+                        $"🔄 Job Reopened: {job.Title}",
+                        $"{job.Company} has renewed openings for '{job.Title}'. Apply now before it closes!",
+                        type: "JobRenewed",
+                        targetUrl: $"/jobs/{job.Id}",
+                        data: new Dictionary<string, string>
+                        {
+                            { "jobId", job.Id.ToString() },
+                            { "type", "JobRenewed" }
+                        });
+                }
+                else
+                {
+                    await _pushNotificationService.BroadcastToJobSeekersAsync(
+                        $"🔄 Openings Renewed: {job.Title}",
+                        $"{job.Company} in {job.Location} has renewed openings for '{job.Title}'. Immediate hiring!",
+                        type: "JobRenewed",
+                        targetUrl: $"/jobs/{job.Id}",
+                        data: new Dictionary<string, string>
+                        {
+                            { "jobId", job.Id.ToString() },
+                            { "type", "JobRenewed" }
+                        });
+                }
+            }
+            catch
+            {
+                // Non-blocking
+            }
 
-            await _unitOfWork.SaveChangesAsync();
-
-            return existingRenewal.Id;
+            return resultId;
         }
     }
 }

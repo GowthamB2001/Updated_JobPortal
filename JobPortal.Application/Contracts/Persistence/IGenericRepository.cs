@@ -15,6 +15,8 @@ namespace JobPortal.Application.Contracts.Persistence
 
         Task<T> AddAsync(T entity);
 
+        Task AddRangeAsync(IEnumerable<T> entities);
+
         Task UpdateAsync(T entity);
 
         Task DeleteAsync(T entity);

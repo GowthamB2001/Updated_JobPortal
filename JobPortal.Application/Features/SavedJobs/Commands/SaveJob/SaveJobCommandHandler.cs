@@ -1,3 +1,4 @@
+using JobPortal.Application.Contracts.Infrastructure;
 using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Application.DTOs.SavedJobs;
 using JobPortal.Application.Features.Jobs.Common;
@@ -14,10 +15,14 @@ namespace JobPortal.Application.Features.SavedJobs.Commands.SaveJob
     public class SaveJobCommandHandler : IRequestHandler<SaveJobCommand, SavedJobDto>
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IPushNotificationService _pushNotificationService;
 
-        public SaveJobCommandHandler(IUnitOfWork unitOfWork)
+        public SaveJobCommandHandler(
+            IUnitOfWork unitOfWork,
+            IPushNotificationService pushNotificationService)
         {
             _unitOfWork = unitOfWork;
+            _pushNotificationService = pushNotificationService;
         }
 
         public async Task<SavedJobDto> Handle(SaveJobCommand request, CancellationToken cancellationToken)
@@ -40,22 +45,25 @@ namespace JobPortal.Application.Features.SavedJobs.Commands.SaveJob
             var jobDto = JobMappingHelper.MapToJobListDto(job, profile, applications, savedJobIds);
             jobDto.IsBookmarked = true;
 
-            // Add notification for Job Seeker
-            var notification = new Notification
+            // Add notification for Job Seeker (In-App & FCM Push)
+            try
             {
-                Id = Guid.NewGuid(),
-                UserId = request.JobSeekerProfileId,
-                Title = "Job Saved",
-                Message = $"You saved the job '{job.Title}' at {job.Company}.",
-                Type = "SavedJob",
-                TargetUrl = $"/jobs/{job.Id}",
-                IsRead = false,
-                CreatedOn = DateTime.UtcNow,
-                ModifiedOn = DateTime.UtcNow,
-                IsDeleted = false
-            };
-            await _unitOfWork.Notifications.AddAsync(notification);
-            await _unitOfWork.SaveChangesAsync();
+                await _pushNotificationService.SendNotificationToUserAsync(
+                    request.JobSeekerProfileId,
+                    "Job Saved",
+                    $"You saved the job '{job.Title}' at {job.Company}.",
+                    type: "SavedJob",
+                    targetUrl: $"/jobs/{job.Id}",
+                    data: new Dictionary<string, string>
+                    {
+                        { "jobId", job.Id.ToString() },
+                        { "type", "SavedJob" }
+                    });
+            }
+            catch
+            {
+                // Non-blocking
+            }
 
             return new SavedJobDto
             {

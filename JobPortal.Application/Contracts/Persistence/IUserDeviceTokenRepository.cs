@@ -11,6 +11,10 @@ namespace JobPortal.Application.Contracts.Persistence
 
         Task<IReadOnlyList<UserDeviceToken>> GetActiveTokensByUserIdsAsync(IEnumerable<Guid> userIds);
 
+        Task<IReadOnlyList<UserDeviceToken>> GetActiveJobSeekerTokensAsync();
+
+        Task<IReadOnlyList<UserDeviceToken>> GetAllActiveTokensAsync();
+
         Task RegisterOrUpdateTokenAsync(Guid userId, string token, string deviceType);
 
         Task DeactivateTokenAsync(string token);

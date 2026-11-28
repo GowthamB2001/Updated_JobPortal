@@ -35,6 +35,26 @@ namespace JobPortal.Persistence.Repositories
                 .ToListAsync();
         }
 
+        public async Task<IReadOnlyList<UserDeviceToken>> GetActiveJobSeekerTokensAsync()
+        {
+            var jobSeekerIds = await _context.JobSeekerProfiles
+                .Where(p => !p.IsDeleted)
+                .Select(p => p.Id)
+                .ToListAsync();
+
+            return await _context.UserDeviceTokens
+                .Where(t => t.IsActive && !t.IsDeleted && !string.IsNullOrWhiteSpace(t.Token) &&
+                           (jobSeekerIds.Contains(t.UserId) || t.DeviceType == "Android" || t.DeviceType == "iOS"))
+                .ToListAsync();
+        }
+
+        public async Task<IReadOnlyList<UserDeviceToken>> GetAllActiveTokensAsync()
+        {
+            return await _context.UserDeviceTokens
+                .Where(t => t.IsActive && !t.IsDeleted && !string.IsNullOrWhiteSpace(t.Token))
+                .ToListAsync();
+        }
+
         public async Task RegisterOrUpdateTokenAsync(Guid userId, string token, string deviceType)
         {
             var trimmedToken = token.Trim();

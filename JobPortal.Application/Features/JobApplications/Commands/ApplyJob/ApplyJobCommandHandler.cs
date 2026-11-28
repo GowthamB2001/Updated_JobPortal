@@ -143,12 +143,13 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
                 await _emailService.SendEmailAsync(emailMessage);
             }
 
-            // 8. Send Push Notification to Recruiter
+            // 8. Send Push Notification to Recruiter & Candidate
             try
             {
+                // Notify Recruiter
                 await _pushNotificationService.SendNotificationToUserAsync(
                     job.RecruiterId,
-                    "New Job Application Received!",
+                    "📥 New Candidate Application!",
                     $"{jobSeeker.Name} has applied for '{job.Title}'.",
                     type: "JobApplication",
                     targetUrl: $"/recruiter/applications",
@@ -159,6 +160,20 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
                         { "candidateName", jobSeeker.Name },
                         { "jobTitle", job.Title },
                         { "type", "JobApplication" }
+                    });
+
+                // Notify Candidate (Job Seeker)
+                await _pushNotificationService.SendNotificationToUserAsync(
+                    jobSeeker.Id,
+                    "✅ Application Submitted Successfully!",
+                    $"You have applied for '{job.Title}' at '{job.Company}'. We will notify you when the recruiter responds.",
+                    type: "JobApplied",
+                    targetUrl: $"/applied-jobs",
+                    data: new Dictionary<string, string>
+                    {
+                        { "jobId", job.Id.ToString() },
+                        { "applicationId", application.Id.ToString() },
+                        { "type", "JobApplied" }
                     });
             }
             catch

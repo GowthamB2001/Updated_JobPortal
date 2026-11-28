@@ -1,3 +1,4 @@
+using JobPortal.Application.Contracts.Infrastructure;
 using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Domain.Domain.Entities;
 using JobPortal.Domain.Domain.Enums;
@@ -17,17 +18,20 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
         private readonly IJobSkillRepository _jobSkillRepository;
         private readonly IRecruiterRepository _recruiterRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IPushNotificationService _pushNotificationService;
 
         public CreateJobHandler(
             IJobRepository jobRepository,
             IJobSkillRepository jobSkillRepository,
             IRecruiterRepository recruiterRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            IPushNotificationService pushNotificationService)
         {
             _jobRepository = jobRepository;
             _jobSkillRepository = jobSkillRepository;
             _recruiterRepository = recruiterRepository;
             _unitOfWork = unitOfWork;
+            _pushNotificationService = pushNotificationService;
         }
 
         public async Task<Guid> Handle(
@@ -118,6 +122,79 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
                 }
 
                 await _unitOfWork.SaveChangesAsync();
+            }
+
+            // Send Push Notification to Job Seekers
+            if (!job.IsDraft)
+            {
+                try
+                {
+                    var allProfiles = await _unitOfWork.JobSeekerProfile.GetAllAsync();
+                    var jobSkills = request.KeySkills ?? new List<string>();
+                    var matchingUserIds = new HashSet<Guid>();
+
+                    foreach (var profile in allProfiles)
+                    {
+                        bool isMatch = false;
+
+                        if (!string.IsNullOrWhiteSpace(profile.JobRole) &&
+                            (job.Title.Contains(profile.JobRole, StringComparison.OrdinalIgnoreCase) ||
+                             profile.JobRole.Contains(job.Title, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            isMatch = true;
+                        }
+
+                        if (!isMatch && !string.IsNullOrWhiteSpace(profile.KeySkills) && jobSkills.Any())
+                        {
+                            var candidateSkills = profile.KeySkills
+                                .Split(new[] { ',', ';', '|', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                                .Select(s => s.Trim().ToLowerInvariant())
+                                .ToList();
+
+                            if (jobSkills.Any(js => candidateSkills.Any(cs => cs.Contains(js.ToLowerInvariant()) || js.ToLowerInvariant().Contains(cs))))
+                            {
+                                isMatch = true;
+                            }
+                        }
+
+                        if (isMatch)
+                        {
+                            matchingUserIds.Add(profile.Id);
+                        }
+                    }
+
+                    if (matchingUserIds.Any())
+                    {
+                        await _pushNotificationService.BroadcastToJobSeekersAsync(
+                            title: $"🎯 New Job Match: {job.Title}",
+                            message: $"{job.Company} in {job.Location} is hiring! This matches your profile.",
+                            type: "NewJob",
+                            targetUrl: $"/jobs/{job.Id}",
+                            data: new Dictionary<string, string>
+                            {
+                                { "jobId", job.Id.ToString() },
+                                { "type", "NewJob" }
+                            },
+                            targetUserIds: matchingUserIds);
+                    }
+                    else
+                    {
+                        await _pushNotificationService.BroadcastToJobSeekersAsync(
+                            title: $"💼 New Job Opening: {job.Title}",
+                            message: $"{job.Company} is hiring for {job.Title} in {job.Location}. Tap to view and apply!",
+                            type: "NewJob",
+                            targetUrl: $"/jobs/{job.Id}",
+                            data: new Dictionary<string, string>
+                            {
+                                { "jobId", job.Id.ToString() },
+                                { "type", "NewJob" }
+                            });
+                    }
+                }
+                catch
+                {
+                    // Non-blocking
+                }
             }
 
             return job.Id;

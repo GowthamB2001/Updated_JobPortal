@@ -245,5 +245,101 @@ namespace JobPortal.Infrastructure.Services
                 throw;
             }
         }
+
+        public async Task BroadcastToJobSeekersAsync(
+            string title,
+            string message,
+            string type = "General",
+            string? targetUrl = null,
+            Dictionary<string, string>? data = null,
+            IEnumerable<Guid>? targetUserIds = null)
+        {
+            try
+            {
+                IReadOnlyList<UserDeviceToken> tokens;
+                List<Guid> userIdsToNotify;
+
+                if (targetUserIds != null && targetUserIds.Any())
+                {
+                    userIdsToNotify = targetUserIds.Distinct().ToList();
+                    tokens = await _unitOfWork.UserDeviceTokens.GetActiveTokensByUserIdsAsync(userIdsToNotify);
+                }
+                else
+                {
+                    tokens = await _unitOfWork.UserDeviceTokens.GetActiveJobSeekerTokensAsync();
+                    userIdsToNotify = tokens.Select(t => t.UserId).Distinct().ToList();
+                }
+
+                // 1. Batch record in-app notifications
+                if (userIdsToNotify.Count > 0)
+                {
+                    var notifications = userIdsToNotify.Select(uId => new Domain.Domain.Entities.Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = uId,
+                        Title = title,
+                        Message = message,
+                        Type = type,
+                        TargetUrl = targetUrl,
+                        IsRead = false,
+                        CreatedOn = DateTime.UtcNow,
+                        ModifiedOn = DateTime.UtcNow,
+                        IsDeleted = false
+                    }).ToList();
+
+                    await _unitOfWork.Notifications.AddRangeAsync(notifications);
+                    await _unitOfWork.SaveChangesAsync();
+                }
+
+                // 2. Multicast FCM push notifications
+                if (FirebaseApp.DefaultInstance == null || tokens.Count == 0)
+                {
+                    return;
+                }
+
+                var tokenStrings = tokens.Select(t => t.Token).Distinct().ToList();
+                var fcmData = data ?? new Dictionary<string, string>();
+                if (!fcmData.ContainsKey("title")) fcmData["title"] = title;
+                if (!fcmData.ContainsKey("message")) fcmData["message"] = message;
+                if (!fcmData.ContainsKey("type")) fcmData["type"] = type;
+                if (!string.IsNullOrWhiteSpace(targetUrl) && !fcmData.ContainsKey("targetUrl")) fcmData["targetUrl"] = targetUrl;
+
+                // Multicast accepts up to 500 tokens per message
+                var chunks = tokenStrings
+                    .Select((token, index) => new { token, index })
+                    .GroupBy(x => x.index / 500)
+                    .Select(g => g.Select(x => x.token).ToList())
+                    .ToList();
+
+                foreach (var chunk in chunks)
+                {
+                    var multicast = new MulticastMessage
+                    {
+                        Tokens = chunk,
+                        Notification = new FirebaseAdmin.Messaging.Notification
+                        {
+                            Title = title,
+                            Body = message
+                        },
+                        Data = fcmData,
+                        Webpush = new WebpushConfig
+                        {
+                            Notification = new WebpushNotification
+                            {
+                                Title = title,
+                                Body = message,
+                                Icon = "/favicon.ico"
+                            }
+                        }
+                    };
+
+                    await FirebaseMessaging.DefaultInstance.SendMulticastAsync(multicast);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to broadcast notifications to job seekers.");
+            }
+        }
     }
 }

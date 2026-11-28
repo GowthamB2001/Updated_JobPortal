@@ -1,4 +1,4 @@
-﻿using JobPortal.Application.Contracts.Persistence;
+using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Domain.Domain.Entities;
 using JobPortal.Domain.Domain.Enums;
 using MediatR;
@@ -105,13 +105,17 @@ namespace JobPortal.Application.Features.Interviews.Commands.CreateInterview
                     }
                 }
 
-                // Send Push Notification to Job Seeker
+                // Send Push Notification to Job Seeker & Recruiter
                 try
                 {
+                    var job = await _unitOfWork.Jobs.GetByIdAsync(application.JobId);
+                    var jobTitle = job?.Title ?? "the role";
+
+                    // Notify Job Seeker
                     await _pushNotificationService.SendNotificationToUserAsync(
                         application.JobSeekerId,
-                        "Interview Scheduled!",
-                        $"Your interview has been scheduled for {request.InterviewDate:dd MMM yyyy hh:mm tt}.",
+                        "📅 Interview Scheduled!",
+                        $"Your interview for '{jobTitle}' has been scheduled for {request.InterviewDate:dd MMM yyyy hh:mm tt}.",
                         type: "Interview",
                         targetUrl: $"/interviews/{interview.Id}",
                         data: new Dictionary<string, string>
@@ -120,6 +124,23 @@ namespace JobPortal.Application.Features.Interviews.Commands.CreateInterview
                             { "meetingLink", request.MeetingLink ?? "" },
                             { "interviewDate", request.InterviewDate.ToString("o") }
                         });
+
+                    // Notify Recruiter
+                    if (job != null)
+                    {
+                        await _pushNotificationService.SendNotificationToUserAsync(
+                            job.RecruiterId,
+                            "📅 Interview Scheduled",
+                            $"Interview with {application.Name} for '{jobTitle}' set for {request.InterviewDate:dd MMM yyyy hh:mm tt}.",
+                            type: "Interview",
+                            targetUrl: $"/recruiter/interviews",
+                            data: new Dictionary<string, string>
+                            {
+                                { "interviewId", interview.Id.ToString() },
+                                { "candidateName", application.Name },
+                                { "interviewDate", request.InterviewDate.ToString("o") }
+                            });
+                    }
                 }
                 catch
                 {
