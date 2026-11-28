@@ -1,4 +1,4 @@
-﻿using JobPortal.Domain.Domain.Entities;
+using JobPortal.Domain.Domain.Entities;
 using JobPortal.Domain.Domain.Enums;
 using System;
 using System.Collections.Generic;

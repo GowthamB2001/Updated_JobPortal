@@ -1,5 +1,6 @@
 using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Application.DTOs.Notifications;
+using JobPortal.Application.Features.Auth.Commands.RefreshToken;
 using JobPortal.Application.Features.Recruiters.Commands.CreateRecruits;
 using JobPortal.Application.Features.Recruiters.Queries.GetAllRecruiters;
 using JobPortal.Application.Features.Recruiters.Queries.GetRecruiterById;
@@ -171,6 +172,15 @@ namespace JobPortal.WebApi.Controllers
                 Success = true,
                 Message = "Recruiter FCM token unregistered successfully."
             });
+        }
+
+        [AllowAnonymous]
+        [HttpPost("refresh-token")]
+        public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenCommand command)
+        {
+            var result = await _mediator.Send(command);
+
+            return Ok(result);
         }
     }
 }
