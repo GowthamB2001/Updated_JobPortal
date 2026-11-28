@@ -10,13 +10,17 @@ using JobPortal.Application.Features.Jobs.Queries.GetPagedJobs;
 using JobPortal.Application.Features.Jobs.Queries.SearchJobs;
 using JobPortal.Domain.Domain.Enums;
 using JobPortal.Application.Features.Jobs.Queries.GetJobsByRecruiter;
+using System;
+using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 using JobPortal.Application.Features.Jobs.Commands.RenewJob;
 using JobPortal.Application.Features.Jobs.Queries.GetFilterPreferences;
 
 namespace JobPortal.WebApi.Controllers
 {
-    [Authorize(Roles = "Recruiter")]
+    [Authorize(Roles = "Recruiter,recruiter,Admin,admin")]
     [Route("api/[controller]")]
     [ApiController]
     public class JobsController : ControllerBase
@@ -27,7 +31,45 @@ namespace JobPortal.WebApi.Controllers
         {
             _mediator = mediator;
         }
+
+        private Guid? GetCurrentRecruiterId()
+        {
+            var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? User.FindFirst("sub")?.Value
+                ?? User.FindFirst("nameid")?.Value;
+
+            if (Guid.TryParse(claim, out var id))
+                return id;
+
+            // Direct extraction from Authorization header as fallback
+            if (Request.Headers.TryGetValue("Authorization", out var authHeader))
+            {
+                var tokenStr = authHeader.ToString().Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase).Trim();
+                if (!string.IsNullOrEmpty(tokenStr))
+                {
+                    try
+                    {
+                        var handler = new JwtSecurityTokenHandler();
+                        if (handler.CanReadToken(tokenStr))
+                        {
+                            var jwt = handler.ReadJwtToken(tokenStr);
+                            var sub = jwt.Claims.FirstOrDefault(c => c.Type == "sub" || c.Type == ClaimTypes.NameIdentifier || c.Type == "nameid")?.Value;
+                            if (Guid.TryParse(sub, out var jwtId))
+                                return jwtId;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore parsing errors
+                    }
+                }
+            }
+
+            return null;
+        }
+
         [HttpGet("{id}")]
+        [HttpGet("my-jobs/{id}")]
         public async Task<IActionResult> GetById(Guid id)
         {
             var result = await _mediator.Send(
@@ -37,7 +79,7 @@ namespace JobPortal.WebApi.Controllers
                 });
 
             if (result == null)
-                return NotFound();
+                return NotFound(new { Success = false, Message = "Job not found." });
 
             return Ok(result);
         }
@@ -45,68 +87,84 @@ namespace JobPortal.WebApi.Controllers
         [HttpPost]
         public async Task<IActionResult> Create(CreateJobCommand command)
         {
-            var recruiterIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                ?? User.FindFirst("sub")?.Value;
+            var recruiterId = GetCurrentRecruiterId();
 
-            if (Guid.TryParse(recruiterIdClaim, out var recruiterId) && command.RecruiterId == Guid.Empty)
+            if (recruiterId.HasValue && command.RecruiterId == Guid.Empty)
             {
-                command.RecruiterId = recruiterId;
+                command.RecruiterId = recruiterId.Value;
             }
 
             var jobId = await _mediator.Send(command);
 
             return Ok(new
             {
+                Success = true,
                 Message = command.IsDraft ? "Job saved as draft successfully." : "Job created successfully.",
                 JobId = jobId
             });
         }
-        [HttpPut("{id}")]
-        public async Task<IActionResult> Update(
-     Guid id,
-     [FromBody] UpdateJobCommand command)
-        {
-            var recruiterIdClaim =
-                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-            if (string.IsNullOrEmpty(recruiterIdClaim))
-                return Unauthorized();
+        // =====================================================================
+        // EDIT / UPDATE JOB (Supported on both /api/Jobs/my-jobs/{id} and /api/Jobs/{id})
+        // =====================================================================
+        [HttpPut("{id}")]
+        [HttpPut("my-jobs/{id}")]
+        public async Task<IActionResult> Update(
+            Guid id,
+            [FromBody] UpdateJobCommand command)
+        {
+            var recruiterId = GetCurrentRecruiterId();
+
+            if (recruiterId == null && command.RecruiterId == Guid.Empty)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
 
             command.JobId = id;
-            command.RecruiterId = Guid.Parse(recruiterIdClaim);
+            if (recruiterId.HasValue)
+            {
+                command.RecruiterId = recruiterId.Value;
+            }
 
             await _mediator.Send(command);
 
             return Ok(new
             {
-                Message = "Job updated successfully."
+                Success = true,
+                Message = "Job updated successfully.",
+                JobId = id
             });
         }
+
+        // =====================================================================
+        // DELETE JOB (Supported on both /api/Jobs/my-jobs/{id} and /api/Jobs/{id})
+        // =====================================================================
         [HttpDelete("{id}")]
+        [HttpDelete("my-jobs/{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var recruiterIdClaim =
-                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var recruiterId = GetCurrentRecruiterId();
 
-            if (string.IsNullOrEmpty(recruiterIdClaim))
-                return Unauthorized();
+            if (recruiterId == null)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
 
             await _mediator.Send(
                 new DeleteJobCommand
                 {
                     JobId = id,
-                    RecruiterId = Guid.Parse(recruiterIdClaim)
+                    RecruiterId = recruiterId.Value
                 });
 
             return Ok(new
             {
-                Message = "Job deleted successfully."
+                Success = true,
+                Message = "Job deleted successfully.",
+                JobId = id
             });
         }
+
         [HttpGet("paged")]
         public async Task<IActionResult> GetPagedJobs(
-    [FromQuery] int pageNumber = 1,
-    [FromQuery] int pageSize = 10)
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10)
         {
             return Ok(
                 await _mediator.Send(
@@ -116,19 +174,20 @@ namespace JobPortal.WebApi.Controllers
                         PageSize = pageSize
                     }));
         }
+
         [HttpGet("search")]
         [AllowAnonymous]
         public async Task<IActionResult> SearchJobs(
-     [FromQuery] string? keyword,
-     [FromQuery] string? role,
-     [FromQuery] string? location,
-     [FromQuery] string? experience,
-     [FromQuery] string? workMode,
-     [FromQuery] JobType? jobType,
-     [FromQuery] decimal? minSalary,
-     [FromQuery] decimal? maxSalary,
-     [FromQuery] int pageNumber = 1,
-     [FromQuery] int pageSize = 10)
+            [FromQuery] string? keyword,
+            [FromQuery] string? role,
+            [FromQuery] string? location,
+            [FromQuery] string? experience,
+            [FromQuery] string? workMode,
+            [FromQuery] JobType? jobType,
+            [FromQuery] decimal? minSalary,
+            [FromQuery] decimal? maxSalary,
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10)
         {
             var result = await _mediator.Send(
                 new SearchJobsQuery
@@ -165,40 +224,41 @@ namespace JobPortal.WebApi.Controllers
         [HttpGet("my-jobs")]
         public async Task<IActionResult> GetMyJobs()
         {
-            var recruiterIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var recruiterId = GetCurrentRecruiterId();
 
-            if (string.IsNullOrEmpty(recruiterIdClaim))
-                return Unauthorized();
-
-            var recruiterId = Guid.Parse(recruiterIdClaim);
+            if (recruiterId == null)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
 
             var result = await _mediator.Send(
                 new GetJobsByRecruiterQuery
                 {
-                    RecruiterId = recruiterId
+                    RecruiterId = recruiterId.Value
                 });
 
             return Ok(result);
         }
+
         [HttpPut("{id}/renew")]
+        [HttpPut("my-jobs/{id}/renew")]
         public async Task<IActionResult> Renew(Guid id)
         {
-            var recruiterIdClaim =
-                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var recruiterId = GetCurrentRecruiterId();
 
-            if (string.IsNullOrEmpty(recruiterIdClaim))
-                return Unauthorized();
+            if (recruiterId == null)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
 
             await _mediator.Send(
                 new RenewJobCommand
                 {
                     JobId = id,
-                    RecruiterId = Guid.Parse(recruiterIdClaim)
+                    RecruiterId = recruiterId.Value
                 });
 
             return Ok(new
             {
-                Message = "Job renewed successfully."
+                Success = true,
+                Message = "Job renewed successfully.",
+                JobId = id
             });
         }
     }

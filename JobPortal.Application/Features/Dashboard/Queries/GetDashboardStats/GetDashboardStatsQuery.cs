@@ -1,4 +1,4 @@
-﻿using JobPortal.Application.DTOs.Dashboard;
+using JobPortal.Application.DTOs.Dashboard;
 using MediatR;
 using System;
 using System.Collections.Generic;

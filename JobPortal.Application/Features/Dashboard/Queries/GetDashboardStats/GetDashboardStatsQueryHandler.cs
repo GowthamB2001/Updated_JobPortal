@@ -1,4 +1,4 @@
-﻿using JobPortal.Application.Contracts.Persistence;
+using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Application.DTOs.Dashboard;
 using JobPortal.Domain.Domain.Enums;
 using MediatR;

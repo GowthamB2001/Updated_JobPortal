@@ -32,7 +32,26 @@ namespace JobPortal.Application.Features.Jobs.Commands.DeleteJob
                     request.RecruiterId);
 
             if (job == null)
-                throw new Exception("Job not found.");
+            {
+                var existingJob = await _jobRepository.GetByIdAsync(request.JobId);
+                if (existingJob == null)
+                    throw new Exception("Job not found.");
+
+                if (request.RecruiterId != Guid.Empty && existingJob.RecruiterId != request.RecruiterId)
+                    throw new Exception("You are not authorized to delete this job.");
+
+                job = existingJob;
+            }
+
+            // Remove related renewals first to avoid FK constraint issues
+            var renewals = (await _unitOfWork.JobRenewals.GetAllAsync())
+                .Where(r => r.JobId == job.Id)
+                .ToList();
+
+            foreach (var renewal in renewals)
+            {
+                await _unitOfWork.JobRenewals.DeleteAsync(renewal);
+            }
 
             await _jobRepository.DeleteAsync(job);
 
