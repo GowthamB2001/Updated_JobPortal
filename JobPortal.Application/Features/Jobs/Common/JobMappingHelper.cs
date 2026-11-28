@@ -32,7 +32,6 @@ namespace JobPortal.Application.Features.Jobs.Common
 
             var jobTitle = (job.Title ?? "").Trim().ToLower();
             var jobDesc = (job.JobDescription ?? "").Trim().ToLower();
-            var aboutRole = (job.AboutTheRole ?? "").Trim().ToLower();
 
             // 1. Direct or partial skill overlap
             if (seekerSkills.Count > 0 && jobSkills.Count > 0)
@@ -65,7 +64,7 @@ namespace JobPortal.Application.Features.Jobs.Common
             {
                 bool skillInText = seekerSkills.Any(ss =>
                     (!string.IsNullOrWhiteSpace(jobTitle) && (jobTitle.Contains(ss) || ss.Contains(jobTitle))) ||
-                    (ss.Length >= 3 && (jobDesc.Contains(ss) || aboutRole.Contains(ss))));
+                    (ss.Length >= 3 && jobDesc.Contains(ss)));
 
                 if (skillInText) return true;
             }
@@ -125,7 +124,7 @@ namespace JobPortal.Application.Features.Jobs.Common
                     .ToList();
 
                 var jobTitle = (job.Title ?? "").Trim().ToLower();
-                var jobText = $"{jobTitle} {job.JobDescription} {job.AboutTheRole}".ToLower();
+                var jobText = $"{jobTitle} {job.JobDescription}".ToLower();
 
                 // 1. Skill Match (Up to 60%)
                 double skillScore = 0.0;

@@ -30,14 +30,6 @@ namespace JobPortal.Application.Features.Dashboard.Queries.GetJobSeekerDashboard
             if (request.JobSeekerId.HasValue && request.JobSeekerId.Value != Guid.Empty)
             {
                 profile = await _unitOfWork.JobSeekerProfile.GetByIdAsync(request.JobSeekerId.Value);
-                if (profile == null)
-                {
-                    var googleLogin = await _unitOfWork.GoogleLogin.GetByIdAsync(request.JobSeekerId.Value);
-                    if (googleLogin?.JobSeekerProfileId != null)
-                    {
-                        profile = await _unitOfWork.JobSeekerProfile.GetByIdAsync(googleLogin.JobSeekerProfileId.Value);
-                    }
-                }
             }
 
             var seekerName = !string.IsNullOrWhiteSpace(profile?.Name) ? profile.Name : "Job Seeker";
