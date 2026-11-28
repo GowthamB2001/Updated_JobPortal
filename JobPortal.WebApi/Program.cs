@@ -329,6 +329,13 @@ try
             ALTER TABLE JobSeekerProfiles ALTER COLUMN LastCompanySalary DECIMAL(18,2) NULL;
         END
 
+        -- Auto-repost active jobs that have expired based on AutoRepostDays
+        UPDATE Jobs
+        SET ExpiryDate = DATEADD(day, CASE WHEN AutoRepostDays > 0 THEN AutoRepostDays ELSE 1 END, GETUTCDATE()),
+            PostedOn = GETUTCDATE(),
+            RepostCount = RepostCount + 1
+        WHERE IsActive = 1 AND IsDeleted = 0 AND ExpiryDate <= GETUTCDATE();
+
         -- Clean up legacy JobApplications foreign key and column if present
         IF EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_JobApplications_JobSeekers_JobSeekerId1')
         BEGIN
