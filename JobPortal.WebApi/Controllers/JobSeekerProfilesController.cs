@@ -1,3 +1,5 @@
+using JobPortal.Application.Contracts.Persistence;
+using JobPortal.Application.DTOs.Notifications;
 using JobPortal.Application.Features.JobSeekers.Commands.RegisterJobSeeker;
 using Microsoft.AspNetCore.Http;
 using MediatR;
@@ -34,11 +36,12 @@ namespace JobPortal.WebApi.Controllers
     public class JobSeekerProfilesController : ControllerBase
     {
         private readonly IMediator _mediator;
+        private readonly IUnitOfWork _unitOfWork;
 
-        public JobSeekerProfilesController(IMediator mediator) { 
+        public JobSeekerProfilesController(IMediator mediator, IUnitOfWork unitOfWork) { 
         
             _mediator = mediator;
-        
+            _unitOfWork = unitOfWork;
         }
 
         [HttpGet]
@@ -490,6 +493,64 @@ namespace JobPortal.WebApi.Controllers
             {
                 Success = true,
                 Data = result
+            });
+        }
+
+        // ======================= JobSeeker Mobile FCM Token =======================
+        [AllowAnonymous]
+        [HttpPost("fcm-token")]
+        public async Task<IActionResult> RegisterFcmToken([FromBody] JobSeekerFcmTokenRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.FcmToken))
+            {
+                return BadRequest(new { Success = false, Message = "FcmToken is required." });
+            }
+
+            var seekerId = request.JobSeekerId;
+            if (seekerId == null)
+            {
+                var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+                if (Guid.TryParse(claim, out var parsed))
+                    seekerId = parsed;
+            }
+
+            if (seekerId == null)
+            {
+                return BadRequest(new { Success = false, Message = "JobSeekerId or Bearer token is required." });
+            }
+
+            var deviceType = !string.IsNullOrWhiteSpace(request.DeviceType) ? request.DeviceType : "Android";
+
+            await _unitOfWork.UserDeviceTokens.RegisterOrUpdateTokenAsync(
+                seekerId.Value,
+                request.FcmToken,
+                deviceType);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "JobSeeker FCM token registered successfully.",
+                JobSeekerId = seekerId.Value,
+                DeviceType = deviceType
+            });
+        }
+
+        [AllowAnonymous]
+        [HttpDelete("fcm-token")]
+        public async Task<IActionResult> UnregisterFcmToken([FromBody] UnregisterDeviceTokenRequest request)
+        {
+            var token = !string.IsNullOrWhiteSpace(request.FcmToken) ? request.FcmToken : request.DeviceToken;
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return BadRequest(new { Success = false, Message = "FcmToken is required." });
+            }
+
+            await _unitOfWork.UserDeviceTokens.DeactivateTokenAsync(token);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "JobSeeker FCM token unregistered successfully."
             });
         }
     }

@@ -1,4 +1,4 @@
-﻿using JobPortal.Application.Contracts.Persistence;
+using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 using System;

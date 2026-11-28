@@ -117,75 +117,146 @@ namespace JobPortal.WebApi.Controllers
             });
         }
 
-        // 5. Register Device Token API (Web FCM or Mobile FCM)
+        // 5. Dedicated API: Register FCM Token for JobSeeker Mobile App
         [AllowAnonymous]
-        [HttpPost("device-token")]
-        public async Task<IActionResult> RegisterDeviceToken([FromBody] RegisterDeviceTokenRequest request)
+        [HttpPost("jobseeker/fcm-token")]
+        public async Task<IActionResult> RegisterJobSeekerFcmToken([FromBody] JobSeekerFcmTokenRequest request)
         {
-            if (string.IsNullOrWhiteSpace(request.DeviceToken))
+            if (string.IsNullOrWhiteSpace(request.FcmToken))
             {
-                return BadRequest(new { Success = false, Message = "DeviceToken is required." });
+                return BadRequest(new { Success = false, Message = "FcmToken is required." });
             }
 
-            var userId = request.UserId ?? GetCurrentUserId();
+            var userId = request.JobSeekerId ?? GetCurrentUserId();
             if (userId == null)
             {
-                return BadRequest(new { Success = false, Message = "UserId or Bearer token is required." });
+                return BadRequest(new { Success = false, Message = "JobSeekerId or Bearer token is required." });
+            }
+
+            var deviceType = !string.IsNullOrWhiteSpace(request.DeviceType) ? request.DeviceType : "Android";
+
+            await _unitOfWork.UserDeviceTokens.RegisterOrUpdateTokenAsync(
+                userId.Value,
+                request.FcmToken,
+                deviceType);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "JobSeeker FCM token registered successfully.",
+                JobSeekerId = userId.Value,
+                DeviceType = deviceType
+            });
+        }
+
+        // 6. Dedicated API: Register FCM Token for Recruiter Website
+        [AllowAnonymous]
+        [HttpPost("recruiter/fcm-token")]
+        public async Task<IActionResult> RegisterRecruiterFcmToken([FromBody] RecruiterFcmTokenRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.FcmToken))
+            {
+                return BadRequest(new { Success = false, Message = "FcmToken is required." });
+            }
+
+            var userId = request.RecruiterId ?? GetCurrentUserId();
+            if (userId == null)
+            {
+                return BadRequest(new { Success = false, Message = "RecruiterId or Bearer token is required." });
+            }
+
+            var deviceType = !string.IsNullOrWhiteSpace(request.DeviceType) ? request.DeviceType : "Web";
+
+            await _unitOfWork.UserDeviceTokens.RegisterOrUpdateTokenAsync(
+                userId.Value,
+                request.FcmToken,
+                deviceType);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "Recruiter FCM token registered successfully.",
+                RecruiterId = userId.Value,
+                DeviceType = deviceType
+            });
+        }
+
+        // 7. Unified API: Register Device / FCM Token (Accepts any user type & device)
+        [AllowAnonymous]
+        [HttpPost("device-token")]
+        [HttpPost("fcm-token")]
+        public async Task<IActionResult> RegisterDeviceToken([FromBody] RegisterDeviceTokenRequest request)
+        {
+            var token = !string.IsNullOrWhiteSpace(request.FcmToken) ? request.FcmToken : request.DeviceToken;
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return BadRequest(new { Success = false, Message = "DeviceToken or FcmToken is required." });
+            }
+
+            var userId = request.JobSeekerId ?? request.RecruiterId ?? request.UserId ?? GetCurrentUserId();
+            if (userId == null)
+            {
+                return BadRequest(new { Success = false, Message = "UserId, JobSeekerId, RecruiterId, or Bearer token is required." });
             }
 
             await _unitOfWork.UserDeviceTokens.RegisterOrUpdateTokenAsync(
                 userId.Value,
-                request.DeviceToken,
+                token,
                 request.DeviceType ?? "Web");
 
             return Ok(new
             {
                 Success = true,
-                Message = "Device token registered successfully."
+                Message = "FCM device token registered successfully.",
+                UserId = userId.Value,
+                DeviceType = request.DeviceType ?? "Web"
             });
         }
 
-        // 6. Unregister Device Token API (on Logout)
+        // 8. Unregister Device / FCM Token API (on Logout)
         [AllowAnonymous]
         [HttpDelete("device-token")]
+        [HttpDelete("fcm-token")]
         public async Task<IActionResult> UnregisterDeviceToken([FromBody] UnregisterDeviceTokenRequest request)
         {
-            if (string.IsNullOrWhiteSpace(request.DeviceToken))
+            var token = !string.IsNullOrWhiteSpace(request.FcmToken) ? request.FcmToken : request.DeviceToken;
+            if (string.IsNullOrWhiteSpace(token))
             {
-                return BadRequest(new { Success = false, Message = "DeviceToken is required." });
+                return BadRequest(new { Success = false, Message = "DeviceToken or FcmToken is required." });
             }
 
-            await _unitOfWork.UserDeviceTokens.DeactivateTokenAsync(request.DeviceToken);
+            await _unitOfWork.UserDeviceTokens.DeactivateTokenAsync(token);
 
             return Ok(new
             {
                 Success = true,
-                Message = "Device token unregistered successfully."
+                Message = "FCM device token unregistered successfully."
             });
         }
 
-        // 7. Send Test Push Notification API
+        // 9. Send Test Push Notification API
         [AllowAnonymous]
         [HttpPost("test-push")]
         public async Task<IActionResult> SendTestPush([FromBody] TestPushNotificationRequest request)
         {
             var title = string.IsNullOrWhiteSpace(request.Title) ? "InterviewSpot Test" : request.Title;
             var message = string.IsNullOrWhiteSpace(request.Message) ? "Push notification working!" : request.Message;
+            var token = !string.IsNullOrWhiteSpace(request.FcmToken) ? request.FcmToken : request.DeviceToken;
 
-            if (!string.IsNullOrWhiteSpace(request.DeviceToken))
+            if (!string.IsNullOrWhiteSpace(token))
             {
-                await _pushNotificationService.SendNotificationToTokenAsync(request.DeviceToken, title, message);
+                await _pushNotificationService.SendNotificationToTokenAsync(token, title, message);
                 return Ok(new { Success = true, Message = "Test push sent to device token." });
             }
 
-            var userId = request.UserId ?? GetCurrentUserId();
+            var userId = request.JobSeekerId ?? request.RecruiterId ?? request.UserId ?? GetCurrentUserId();
             if (userId != null)
             {
                 await _pushNotificationService.SendNotificationToUserAsync(userId.Value, title, message, type: "Test");
                 return Ok(new { Success = true, Message = $"Test push sent to user {userId.Value}." });
             }
 
-            return BadRequest(new { Success = false, Message = "Either DeviceToken or UserId must be provided." });
+            return BadRequest(new { Success = false, Message = "Either FcmToken / DeviceToken or UserId / JobSeekerId / RecruiterId must be provided." });
         }
     }
 }
