@@ -73,7 +73,7 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
                 PreferredLocation = jobSeeker.PreferredLocation,
                 JobRole = jobSeeker.JobRole,
                 ResumeUrl = jobSeeker.ResumeUrl!,
-                CoverLetter = request.CoverLetter,
+                CoverLetter = null,
 
                 Status = ApplicationStatus.Pending,
                 AppliedOn = DateTime.UtcNow

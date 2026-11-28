@@ -12,7 +12,5 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
         public Guid JobId { get; set; }
 
         public Guid JobSeekerId { get; set; }
-
-        public string? CoverLetter { get; set; }
     }
 }
