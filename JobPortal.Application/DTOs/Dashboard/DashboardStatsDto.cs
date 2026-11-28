@@ -8,6 +8,7 @@ namespace JobPortal.Application.DTOs.Dashboard
 {
     public class DashboardStatsDto
     {
+        // Core Platform Stats
         public int TotalUsers { get; set; }
 
         public int TotalRecruiters { get; set; }
@@ -23,6 +24,7 @@ namespace JobPortal.Application.DTOs.Dashboard
         public int TotalResumes { get; set; }
 
         public int TotalJobRenewals { get; set; }
+
         public int TotalInterviews { get; set; }
 
         public int ScheduledInterviews { get; set; }
@@ -34,5 +36,24 @@ namespace JobPortal.Application.DTOs.Dashboard
         public int CompletedInterviews { get; set; }
 
         public int CancelledInterviews { get; set; }
+
+        // Recruiter Dashboard Specific Properties & Aliases
+        public int TotalApplicants { get; set; }
+
+        public int RenewalJobs { get; set; }
+
+        public int ActiveJobs { get; set; }
+
+        public int ActiveJobPostings { get; set; }
+
+        public int InProcess { get; set; }
+
+        public int PendingApplications { get; set; }
+
+        public int ShortlistedApplications { get; set; }
+
+        public int HiredApplications { get; set; }
+
+        public int RejectedApplications { get; set; }
     }
 }
