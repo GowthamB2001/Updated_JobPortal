@@ -94,9 +94,11 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
 
                 PostedOn = DateTime.UtcNow,
 
-                ExpiryDate = request.IsDraft
-                    ? DateTime.UtcNow.AddYears(1)
-                    : DateTime.UtcNow.AddDays(repostDays),
+                ExpiryDate = (request.ExpiryDate.HasValue && request.ExpiryDate.Value != default)
+                    ? request.ExpiryDate.Value
+                    : (request.IsDraft
+                        ? DateTime.UtcNow.AddYears(1)
+                        : DateTime.UtcNow.AddDays(repostDays)),
 
                 IsActive = !request.IsDraft,
 
@@ -106,9 +108,13 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
             await _jobRepository.AddAsync(job);
             await _unitOfWork.SaveChangesAsync();
 
-            if (request.KeySkills != null && request.KeySkills.Count > 0)
+            var effectiveSkills = (request.Skills != null && request.Skills.Count > 0)
+                ? request.Skills
+                : request.KeySkills;
+
+            if (effectiveSkills != null && effectiveSkills.Count > 0)
             {
-                foreach (var skill in request.KeySkills)
+                foreach (var skill in effectiveSkills)
                 {
                     if (!string.IsNullOrWhiteSpace(skill))
                     {
@@ -130,7 +136,7 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
                 try
                 {
                     var allProfiles = await _unitOfWork.JobSeekerProfile.GetAllAsync();
-                    var jobSkills = request.KeySkills ?? new List<string>();
+                    var jobSkills = effectiveSkills ?? new List<string>();
                     var matchingUserIds = new HashSet<Guid>();
 
                     foreach (var profile in allProfiles)

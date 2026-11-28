@@ -126,11 +126,14 @@ namespace JobPortal.WebApi.Controllers
 
             await _mediator.Send(command);
 
+            var updatedJob = await _mediator.Send(new GetJobByIdQuery { Id = id });
+
             return Ok(new
             {
                 Success = true,
                 Message = "Job updated successfully.",
-                JobId = id
+                JobId = id,
+                Data = updatedJob
             });
         }
 

@@ -15,6 +15,14 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
 
         public string Location { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Accepts "skills": [...] matching GET response
+        /// </summary>
+        public List<string>? Skills { get; set; }
+
+        /// <summary>
+        /// Backward compatibility for "keySkills": [...]
+        /// </summary>
         public List<string> KeySkills { get; set; } = new();
 
         public string? SalaryRange { get; set; }
@@ -40,5 +48,7 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
         public int AutoRepostDays { get; set; } = 1;
 
         public bool IsDraft { get; set; } = false;
+
+        public DateTime? ExpiryDate { get; set; }
     }
 }

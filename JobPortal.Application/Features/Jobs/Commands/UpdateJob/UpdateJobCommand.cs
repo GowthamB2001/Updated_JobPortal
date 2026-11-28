@@ -7,9 +7,18 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
 {
     public class UpdateJobCommand : IRequest<Unit>
     {
-        public Guid JobId { get; set; }
+        public Guid? Id { get; set; }
+
+        public Guid JobId
+        {
+            get => _jobId != Guid.Empty ? _jobId : (Id ?? Guid.Empty);
+            set => _jobId = value;
+        }
+        private Guid _jobId;
 
         public Guid RecruiterId { get; set; }
+
+        public string? RecruiterType { get; set; }
 
         public string Title { get; set; } = string.Empty;
 
@@ -17,7 +26,15 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
 
         public string Location { get; set; } = string.Empty;
 
-        public List<string> KeySkills { get; set; } = new();
+        /// <summary>
+        /// Matches "skills": [...] in GET /api/Jobs/my-jobs/{id}
+        /// </summary>
+        public List<string>? Skills { get; set; }
+
+        /// <summary>
+        /// Also accepts "keySkills": [...] for backward compatibility
+        /// </summary>
+        public List<string>? KeySkills { get; set; }
 
         public string? SalaryRange { get; set; }
 
@@ -29,7 +46,7 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
 
         public string Experience { get; set; } = string.Empty;
 
-        public JobType JobType { get; set; }
+        public JobType? JobType { get; set; }
 
         public string WorkMode { get; set; } = string.Empty;
 
@@ -39,8 +56,14 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
 
         public string CompanyOverview { get; set; } = string.Empty;
 
-        public int AutoRepostDays { get; set; } = 1;
+        public int? AutoRepostDays { get; set; }
 
-        public bool IsDraft { get; set; } = false;
+        public bool? IsDraft { get; set; }
+
+        public bool? IsActive { get; set; }
+
+        public DateTime? PostedOn { get; set; }
+
+        public DateTime? ExpiryDate { get; set; }
     }
 }

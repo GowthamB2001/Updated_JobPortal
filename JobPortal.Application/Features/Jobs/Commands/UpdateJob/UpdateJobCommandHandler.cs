@@ -56,39 +56,92 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
                     salaryRange = $"₹{request.MinSalary:N0}+";
             }
 
-            job.Title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title : job.Title;
-            job.Company = !string.IsNullOrWhiteSpace(request.Company) ? request.Company : job.Company;
-            job.Location = !string.IsNullOrWhiteSpace(request.Location) ? request.Location : job.Location;
-            job.SalaryRange = salaryRange ?? job.SalaryRange;
-            job.MinSalary = request.MinSalary ?? job.MinSalary;
-            job.MaxSalary = request.MaxSalary ?? job.MaxSalary;
-            job.Currency = string.IsNullOrWhiteSpace(request.Currency) ? job.Currency : request.Currency;
-            job.Experience = !string.IsNullOrWhiteSpace(request.Experience) ? request.Experience : job.Experience;
-            job.JobType = request.JobType;
-            job.WorkMode = !string.IsNullOrWhiteSpace(request.WorkMode) ? request.WorkMode : job.WorkMode;
-            job.JobDescription = !string.IsNullOrWhiteSpace(request.JobDescription) ? request.JobDescription : job.JobDescription;
-            job.Openings = !string.IsNullOrWhiteSpace(request.Openings) ? request.Openings : job.Openings;
-            job.CompanyOverview = !string.IsNullOrWhiteSpace(request.CompanyOverview) ? request.CompanyOverview : job.CompanyOverview;
-            job.AutoRepostDays = request.AutoRepostDays > 0 ? request.AutoRepostDays : job.AutoRepostDays;
-            job.IsDraft = request.IsDraft;
-            job.IsActive = !request.IsDraft;
+            if (!string.IsNullOrWhiteSpace(request.Title))
+                job.Title = request.Title;
+
+            if (!string.IsNullOrWhiteSpace(request.Company))
+                job.Company = request.Company;
+
+            if (!string.IsNullOrWhiteSpace(request.Location))
+                job.Location = request.Location;
+
+            if (!string.IsNullOrWhiteSpace(salaryRange))
+                job.SalaryRange = salaryRange;
+
+            if (request.MinSalary.HasValue)
+                job.MinSalary = request.MinSalary.Value;
+
+            if (request.MaxSalary.HasValue)
+                job.MaxSalary = request.MaxSalary.Value;
+
+            if (!string.IsNullOrWhiteSpace(request.Currency))
+                job.Currency = request.Currency;
+
+            if (!string.IsNullOrWhiteSpace(request.Experience))
+                job.Experience = request.Experience;
+
+            if (request.JobType.HasValue)
+                job.JobType = request.JobType.Value;
+
+            if (!string.IsNullOrWhiteSpace(request.WorkMode))
+                job.WorkMode = request.WorkMode;
+
+            if (!string.IsNullOrWhiteSpace(request.JobDescription))
+                job.JobDescription = request.JobDescription;
+
+            if (!string.IsNullOrWhiteSpace(request.Openings))
+                job.Openings = request.Openings;
+
+            if (!string.IsNullOrWhiteSpace(request.CompanyOverview))
+                job.CompanyOverview = request.CompanyOverview;
+
+            if (request.AutoRepostDays.HasValue && request.AutoRepostDays.Value > 0)
+                job.AutoRepostDays = request.AutoRepostDays.Value;
+
+            if (request.IsDraft.HasValue)
+                job.IsDraft = request.IsDraft.Value;
+
+            if (request.IsActive.HasValue)
+            {
+                job.IsActive = request.IsActive.Value;
+            }
+            else if (request.IsDraft.HasValue)
+            {
+                job.IsActive = !request.IsDraft.Value;
+            }
+
+            if (request.ExpiryDate.HasValue && request.ExpiryDate.Value != default)
+            {
+                job.ExpiryDate = request.ExpiryDate.Value;
+            }
+
+            if (request.PostedOn.HasValue && request.PostedOn.Value != default)
+            {
+                job.PostedOn = request.PostedOn.Value;
+            }
+
             job.ModifiedOn = DateTime.UtcNow;
 
             await _jobRepository.UpdateAsync(job);
 
-            // Remove old skills
-            if (job.JobSkills != null)
+            // Determine incoming skills list (accepts "skills" or "keySkills")
+            var incomingSkills = (request.Skills != null && request.Skills.Count > 0)
+                ? request.Skills
+                : request.KeySkills;
+
+            if (incomingSkills != null)
             {
-                foreach (var skill in job.JobSkills.ToList())
+                // Remove old skills
+                var currentSkills = job.JobSkills?.ToList()
+                    ?? (await _jobSkillRepository.GetAllAsync()).Where(s => s.JobId == job.Id).ToList();
+
+                foreach (var skill in currentSkills)
                 {
                     await _jobSkillRepository.DeleteAsync(skill);
                 }
-            }
 
-            // Add new skills
-            if (request.KeySkills != null)
-            {
-                foreach (var skill in request.KeySkills)
+                // Add new skills
+                foreach (var skill in incomingSkills)
                 {
                     if (!string.IsNullOrWhiteSpace(skill))
                     {

@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,17 +16,12 @@ namespace JobPortal.Application.Features.Jobs.Commands.UpdateJob
                 .NotEmpty();
 
             RuleFor(x => x.Title)
-                .NotEmpty()
-                .MaximumLength(150);
-
-            RuleFor(x => x.Company)
-                .NotEmpty();
-
-            RuleFor(x => x.Location)
-                .NotEmpty();
+                .MaximumLength(150)
+                .When(x => !string.IsNullOrEmpty(x.Title));
 
             RuleFor(x => x.JobType)
-                .IsInEnum();
+                .IsInEnum()
+                .When(x => x.JobType.HasValue);
         }
     }
 }
