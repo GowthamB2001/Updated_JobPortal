@@ -37,5 +37,7 @@ namespace JobPortal.Application.Contracts.Persistence
         Task<Job?> GetJobByIdAndRecruiterAsync(
             Guid jobId,
             Guid recruiterId);
+
+        Task<Job?> GetJobByIdWithDetailsAsync(Guid jobId);
     }
 }

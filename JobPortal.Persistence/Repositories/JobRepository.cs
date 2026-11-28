@@ -96,6 +96,7 @@ namespace JobPortal.Persistence.Repositories
         {
             return await _context.Jobs
                 .Include(x => x.JobSkills)
+                .Include(x => x.Recruiter)
                 .Where(x => x.RecruiterId == recruiterId)
                 .OrderByDescending(x => x.PostedOn)
                 .ToListAsync();
@@ -107,9 +108,18 @@ namespace JobPortal.Persistence.Repositories
         {
             return await _context.Jobs
                 .Include(x => x.JobSkills)
+                .Include(x => x.Recruiter)
                 .FirstOrDefaultAsync(x =>
                     x.Id == jobId &&
                     x.RecruiterId == recruiterId);
+        }
+
+        public async Task<Job?> GetJobByIdWithDetailsAsync(Guid jobId)
+        {
+            return await _context.Jobs
+                .Include(x => x.JobSkills)
+                .Include(x => x.Recruiter)
+                .FirstOrDefaultAsync(x => x.Id == jobId);
         }
 
 

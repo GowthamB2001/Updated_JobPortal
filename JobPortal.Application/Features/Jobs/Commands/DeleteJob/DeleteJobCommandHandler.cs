@@ -33,7 +33,7 @@ namespace JobPortal.Application.Features.Jobs.Commands.DeleteJob
 
             if (job == null)
             {
-                var existingJob = await _jobRepository.GetByIdAsync(request.JobId);
+                var existingJob = await _jobRepository.GetJobByIdWithDetailsAsync(request.JobId);
                 if (existingJob == null)
                     throw new Exception("Job not found.");
 

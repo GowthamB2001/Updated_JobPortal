@@ -27,7 +27,7 @@ namespace JobPortal.Application.Features.Jobs.Queries.GetJobById
             GetJobByIdQuery request,
             CancellationToken cancellationToken)
         {
-            var job = await _jobRepository.GetByIdAsync(request.Id);
+            var job = await _jobRepository.GetJobByIdWithDetailsAsync(request.Id);
 
             if (job == null)
                 return null;
