@@ -29,6 +29,7 @@ namespace JobPortal.Application.Contracts.Persistence
         IGoogleLoginRepository GoogleLogin { get; }
         INotificationRepository Notifications { get; }
         ISavedJobRepository SavedJobs { get; }
+        IUserDeviceTokenRepository UserDeviceTokens { get; }
         Task<int> SaveChangesAsync();
     }
 }

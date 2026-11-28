@@ -37,6 +37,7 @@ namespace JobPortal.Persistence.Repositories
             Companies = new CompanyRepository(_context);
             Notifications = new NotificationRepository(_context);
             SavedJobs = new SavedJobRepository(_context);
+            UserDeviceTokens = new UserDeviceTokenRepository(_context);
 
         }
 
@@ -61,6 +62,7 @@ namespace JobPortal.Persistence.Repositories
         public IInterviewRepository Interviews { get; }
         public INotificationRepository Notifications { get; }
         public ISavedJobRepository SavedJobs { get; }
+        public IUserDeviceTokenRepository UserDeviceTokens { get; }
 
         // Save all changes in one transaction
         public async Task<int> SaveChangesAsync()

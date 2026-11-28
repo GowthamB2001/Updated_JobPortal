@@ -26,3 +26,6 @@ Thumbs.db
 # User uploaded files
 JobPortal.WebApi/Uploads/Resumes/*
 JobPortal.WebApi/wwwroot/resumes/*
+
+# Firebase private keys
+*firebase*.json

@@ -20,12 +20,16 @@ namespace JobPortal.Application.Features.Interviews.Commands.CreateInterview
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IEmailService _emailService;
+        private readonly IPushNotificationService _pushNotificationService;
 
         public CreateInterviewCommandHandler(
-            IUnitOfWork unitOfWork, IEmailService emailService)
+            IUnitOfWork unitOfWork,
+            IEmailService emailService,
+            IPushNotificationService pushNotificationService)
         {
             _unitOfWork = unitOfWork;
             _emailService = emailService;
+            _pushNotificationService = pushNotificationService;
         }
 
         public async Task<Guid> Handle(
@@ -99,6 +103,27 @@ namespace JobPortal.Application.Features.Interviews.Commands.CreateInterview
                         "
                             });
                     }
+                }
+
+                // Send Push Notification to Job Seeker
+                try
+                {
+                    await _pushNotificationService.SendNotificationToUserAsync(
+                        application.JobSeekerId,
+                        "Interview Scheduled!",
+                        $"Your interview has been scheduled for {request.InterviewDate:dd MMM yyyy hh:mm tt}.",
+                        type: "Interview",
+                        targetUrl: $"/interviews/{interview.Id}",
+                        data: new Dictionary<string, string>
+                        {
+                            { "interviewId", interview.Id.ToString() },
+                            { "meetingLink", request.MeetingLink ?? "" },
+                            { "interviewDate", request.InterviewDate.ToString("o") }
+                        });
+                }
+                catch
+                {
+                    // Non-blocking
                 }
             }
 

@@ -1,4 +1,4 @@
-﻿using JobPortal.Application.Contracts.Infrastructure;
+using JobPortal.Application.Contracts.Infrastructure;
 using JobPortal.Application.Contracts.Persistence;
 using JobPortal.Application.Models.Email;
 using JobPortal.Domain.Domain.Entities;
@@ -12,13 +12,16 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IEmailService _emailService;
+        private readonly IPushNotificationService _pushNotificationService;
 
         public ApplyJobCommandHandler(
             IUnitOfWork unitOfWork,
-            IEmailService emailService)
+            IEmailService emailService,
+            IPushNotificationService pushNotificationService)
         {
             _unitOfWork = unitOfWork;
             _emailService = emailService;
+            _pushNotificationService = pushNotificationService;
         }
 
         public async Task<Guid> Handle(
@@ -138,6 +141,29 @@ namespace JobPortal.Application.Features.JobApplications.Commands.ApplyJob
                 };
 
                 await _emailService.SendEmailAsync(emailMessage);
+            }
+
+            // 8. Send Push Notification to Recruiter
+            try
+            {
+                await _pushNotificationService.SendNotificationToUserAsync(
+                    job.RecruiterId,
+                    "New Job Application Received!",
+                    $"{jobSeeker.Name} has applied for '{job.Title}'.",
+                    type: "JobApplication",
+                    targetUrl: $"/recruiter/applications",
+                    data: new Dictionary<string, string>
+                    {
+                        { "jobId", job.Id.ToString() },
+                        { "applicationId", application.Id.ToString() },
+                        { "candidateName", jobSeeker.Name },
+                        { "jobTitle", job.Title },
+                        { "type", "JobApplication" }
+                    });
+            }
+            catch
+            {
+                // Push notification failure should not block application submission
             }
 
             return application.Id;

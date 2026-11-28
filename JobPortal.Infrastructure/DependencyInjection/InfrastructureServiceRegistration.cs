@@ -27,6 +27,7 @@ namespace JobPortal.Infrastructure.DependencyInjection
             services.AddScoped<IEmailService,EmailService>();
             services.AddScoped<IFileService, LocalFileService>();
             services.AddScoped<IGoogleAuthService, GoogleAuthService>();
+            services.AddScoped<IPushNotificationService, FirebasePushNotificationService>();
 
             return services;
         }

@@ -216,6 +216,20 @@ try
             );
         END
 
+        IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'UserDeviceTokens')
+        BEGIN
+            CREATE TABLE UserDeviceTokens (
+                Id UNIQUEIDENTIFIER PRIMARY KEY,
+                UserId UNIQUEIDENTIFIER NOT NULL,
+                Token NVARCHAR(MAX) NOT NULL,
+                DeviceType NVARCHAR(50) NOT NULL DEFAULT 'Web',
+                IsActive BIT NOT NULL DEFAULT 1,
+                CreatedOn DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                ModifiedOn DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                IsDeleted BIT NOT NULL DEFAULT 0
+            );
+        END
+
         IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('JobSeekerProfiles') AND name = 'CurrentLocation')
         BEGIN
             ALTER TABLE JobSeekerProfiles ADD CurrentLocation NVARCHAR(MAX) NULL;

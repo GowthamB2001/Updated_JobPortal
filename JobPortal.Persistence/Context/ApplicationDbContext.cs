@@ -38,6 +38,7 @@ namespace JobPortal.Persistence.Context
         public DbSet<EmailVerification> EmailVerifications { get; set; }
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<SavedJob> SavedJobs { get; set; }
+        public DbSet<UserDeviceToken> UserDeviceTokens { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(
