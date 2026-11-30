@@ -1,4 +1,5 @@
 using JobPortal.Application.Features.Jobs.Commands.CreateJob;
+using JobPortal.Application.Features.Jobs.Commands.PublishJob;
 using JobPortal.Application.Features.Jobs.Queries.GetJobById;
 using JobPortal.Application.Features.Jobs.Commands.UpdateJob;
 using JobPortal.Application.Features.Jobs.Commands.DeleteJob;
@@ -80,6 +81,16 @@ namespace JobPortal.WebApi.Controllers
 
             if (result == null)
                 return NotFound(new { Success = false, Message = "Job not found." });
+
+            // Drafts are private to the recruiter who created them
+            if (result.IsDraft)
+            {
+                var recruiterId = GetCurrentRecruiterId();
+                if (recruiterId == null || recruiterId.Value != result.RecruiterId)
+                {
+                    return NotFound(new { Success = false, Message = "Job not found." });
+                }
+            }
 
             return Ok(result);
         }
@@ -196,6 +207,32 @@ namespace JobPortal.WebApi.Controllers
                 TotalDrafts = drafts.Count,
                 Drafts = drafts
             });
+        }
+
+        // =====================================================================
+        // PUBLISH DRAFT (POST /api/Jobs/{id}/publish OR POST /api/Jobs/publish/{id})
+        // Makes the draft live, sets isActive: true, triggers push notifications
+        // =====================================================================
+        [HttpPost("{id}/publish")]
+        [HttpPost("publish/{id}")]
+        [HttpPut("my-jobs/{id}/publish")]
+        [HttpPut("{id}/publish")]
+        public async Task<IActionResult> PublishJob(
+            Guid id,
+            [FromBody] PublishJobCommand? command)
+        {
+            var recruiterId = GetCurrentRecruiterId();
+
+            if (recruiterId == null)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
+
+            command ??= new PublishJobCommand();
+            command.JobId = id;
+            command.RecruiterId = recruiterId.Value;
+
+            var result = await _mediator.Send(command);
+
+            return Ok(result);
         }
 
         // =====================================================================

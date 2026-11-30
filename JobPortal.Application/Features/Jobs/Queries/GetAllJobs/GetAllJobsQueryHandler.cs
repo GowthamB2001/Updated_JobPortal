@@ -40,7 +40,7 @@ namespace JobPortal.Application.Features.Jobs.Queries.GetAllJobs
             var jobs = await _unitOfWork.Jobs.GetAllJobsAsync();
             var applications = (await _unitOfWork.JobApplications.GetAllAsync()).ToList();
 
-            var filteredJobs = jobs.Where(j => j.IsActive && !j.IsDeleted && j.ExpiryDate > DateTime.UtcNow).AsEnumerable();
+            var filteredJobs = jobs.Where(j => !j.IsDraft && j.IsActive && !j.IsDeleted && j.ExpiryDate > DateTime.UtcNow).AsEnumerable();
 
             if (!string.IsNullOrWhiteSpace(request.Keyword))
             {

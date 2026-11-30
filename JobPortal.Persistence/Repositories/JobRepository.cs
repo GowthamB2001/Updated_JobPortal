@@ -35,6 +35,7 @@ namespace JobPortal.Persistence.Repositories
             return await _context.Jobs
                 .Include(x => x.JobSkills)
                 .Where(x =>
+                    !x.IsDraft &&
                     x.IsActive &&
                     x.ExpiryDate > DateTime.UtcNow)
                 .OrderByDescending(x => x.PostedOn)
@@ -45,8 +46,9 @@ namespace JobPortal.Persistence.Repositories
         {
             return await _context.Jobs
                 .Include(x => x.JobSkills)
-                .Where(x => !x.IsActive ||
-                            x.ExpiryDate < DateTime.UtcNow)
+                .Where(x =>
+                    !x.IsDraft &&
+                    (!x.IsActive || x.ExpiryDate < DateTime.UtcNow))
                 .OrderByDescending(x => x.PostedOn)
                 .ToListAsync();
         }
@@ -61,6 +63,7 @@ namespace JobPortal.Persistence.Repositories
             var query = _context.Jobs
                 .Include(x => x.JobSkills)
                 .Where(x =>
+                    !x.IsDraft &&
                     x.IsActive &&
                     x.ExpiryDate > DateTime.UtcNow)
                 .AsQueryable();
