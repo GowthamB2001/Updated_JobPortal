@@ -7,6 +7,10 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
 {
     public class CreateJobCommand : IRequest<Guid>
     {
+        public Guid? Id { get; set; }
+
+        public Guid? JobId { get; set; }
+
         public Guid RecruiterId { get; set; }
 
         public string Title { get; set; } = string.Empty;

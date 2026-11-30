@@ -72,22 +72,87 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
             }
 
             var repostDays = request.AutoRepostDays > 0 ? request.AutoRepostDays : 1;
+            var effectiveSkills = (request.Skills != null && request.Skills.Count > 0)
+                ? request.Skills
+                : request.KeySkills;
 
+            var title = !string.IsNullOrWhiteSpace(request.Title)
+                ? request.Title
+                : (request.IsDraft ? "Untitled Draft" : string.Empty);
+
+            // Check if this is an update to an existing draft / job
+            var targetJobId = request.JobId ?? request.Id;
+            Job? existingJob = null;
+            if (targetJobId.HasValue && targetJobId.Value != Guid.Empty)
+            {
+                existingJob = await _jobRepository.GetJobByIdAndRecruiterAsync(targetJobId.Value, request.RecruiterId);
+            }
+
+            if (existingJob != null)
+            {
+                existingJob.Title = !string.IsNullOrWhiteSpace(title) ? title : existingJob.Title;
+                existingJob.Company = !string.IsNullOrWhiteSpace(company) ? company : existingJob.Company;
+                existingJob.Location = !string.IsNullOrWhiteSpace(request.Location) ? request.Location : existingJob.Location;
+                existingJob.SalaryRange = salaryRange ?? existingJob.SalaryRange;
+                if (request.MinSalary.HasValue) existingJob.MinSalary = request.MinSalary;
+                if (request.MaxSalary.HasValue) existingJob.MaxSalary = request.MaxSalary;
+                if (!string.IsNullOrWhiteSpace(request.Currency)) existingJob.Currency = request.Currency;
+                if (!string.IsNullOrWhiteSpace(request.Experience)) existingJob.Experience = request.Experience;
+                existingJob.JobType = request.JobType;
+                if (!string.IsNullOrWhiteSpace(request.WorkMode)) existingJob.WorkMode = request.WorkMode;
+                if (!string.IsNullOrWhiteSpace(request.JobDescription)) existingJob.JobDescription = request.JobDescription;
+                if (!string.IsNullOrWhiteSpace(request.Openings)) existingJob.Openings = request.Openings;
+                if (!string.IsNullOrWhiteSpace(companyOverview)) existingJob.CompanyOverview = companyOverview;
+                if (request.AutoRepostDays > 0) existingJob.AutoRepostDays = request.AutoRepostDays;
+                existingJob.IsDraft = request.IsDraft;
+                existingJob.IsActive = !request.IsDraft;
+                existingJob.ModifiedOn = DateTime.UtcNow;
+
+                await _jobRepository.UpdateAsync(existingJob);
+
+                if (effectiveSkills != null)
+                {
+                    var currentSkills = existingJob.JobSkills?.ToList()
+                        ?? (await _jobSkillRepository.GetAllAsync()).Where(s => s.JobId == existingJob.Id).ToList();
+
+                    foreach (var s in currentSkills)
+                    {
+                        await _jobSkillRepository.DeleteAsync(s);
+                    }
+
+                    foreach (var skill in effectiveSkills)
+                    {
+                        if (!string.IsNullOrWhiteSpace(skill))
+                        {
+                            await _jobSkillRepository.AddAsync(new JobSkill
+                            {
+                                JobId = existingJob.Id,
+                                SkillName = skill.Trim()
+                            });
+                        }
+                    }
+                }
+
+                await _unitOfWork.SaveChangesAsync();
+                return existingJob.Id;
+            }
+
+            // Create new Job
             var job = new Job
             {
                 RecruiterId = request.RecruiterId,
-                Title = request.Title,
+                Title = title,
                 Company = company,
-                Location = request.Location,
+                Location = request.Location ?? string.Empty,
                 SalaryRange = salaryRange,
                 MinSalary = request.MinSalary,
                 MaxSalary = request.MaxSalary,
                 Currency = string.IsNullOrWhiteSpace(request.Currency) ? "INR" : request.Currency,
-                Experience = request.Experience,
+                Experience = request.Experience ?? string.Empty,
                 JobType = request.JobType,
-                WorkMode = request.WorkMode,
-                JobDescription = request.JobDescription,
-                Openings = request.Openings,
+                WorkMode = request.WorkMode ?? string.Empty,
+                JobDescription = request.JobDescription ?? string.Empty,
+                Openings = request.Openings ?? string.Empty,
                 CompanyOverview = companyOverview,
                 AutoRepostDays = repostDays,
                 IsDraft = request.IsDraft,
@@ -108,10 +173,6 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
             await _jobRepository.AddAsync(job);
             await _unitOfWork.SaveChangesAsync();
 
-            var effectiveSkills = (request.Skills != null && request.Skills.Count > 0)
-                ? request.Skills
-                : request.KeySkills;
-
             if (effectiveSkills != null && effectiveSkills.Count > 0)
             {
                 foreach (var skill in effectiveSkills)
@@ -130,7 +191,7 @@ namespace JobPortal.Application.Features.Jobs.Commands.CreateJob
                 await _unitOfWork.SaveChangesAsync();
             }
 
-            // Send Push Notification to Job Seekers
+            // Send Push Notification to Job Seekers only when publishing (not draft)
             if (!job.IsDraft)
             {
                 try

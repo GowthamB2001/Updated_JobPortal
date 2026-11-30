@@ -105,6 +105,100 @@ namespace JobPortal.WebApi.Controllers
         }
 
         // =====================================================================
+        // SAVE AS DRAFT (Dedicated endpoint for "Save as Draft" button)
+        // POST /api/Jobs/save-draft OR POST /api/Jobs/draft
+        // Creates a new draft or updates an existing draft if Id / JobId is provided
+        // =====================================================================
+        [HttpPost("save-draft")]
+        [HttpPost("draft")]
+        public async Task<IActionResult> SaveDraft([FromBody] CreateJobCommand command)
+        {
+            var recruiterId = GetCurrentRecruiterId();
+
+            if (recruiterId == null && command.RecruiterId == Guid.Empty)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
+
+            if (recruiterId.HasValue)
+            {
+                command.RecruiterId = recruiterId.Value;
+            }
+
+            command.IsDraft = true;
+
+            var jobId = await _mediator.Send(command);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "Job saved as draft successfully.",
+                JobId = jobId,
+                IsDraft = true
+            });
+        }
+
+        // =====================================================================
+        // UPDATE DRAFT (PUT /api/Jobs/save-draft/{id} OR PUT /api/Jobs/draft/{id})
+        // =====================================================================
+        [HttpPut("save-draft/{id}")]
+        [HttpPut("draft/{id}")]
+        [HttpPut("my-jobs/{id}/draft")]
+        public async Task<IActionResult> UpdateDraft(
+            Guid id,
+            [FromBody] CreateJobCommand command)
+        {
+            var recruiterId = GetCurrentRecruiterId();
+
+            if (recruiterId == null && command.RecruiterId == Guid.Empty)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
+
+            if (recruiterId.HasValue)
+            {
+                command.RecruiterId = recruiterId.Value;
+            }
+
+            command.JobId = id;
+            command.IsDraft = true;
+
+            var jobId = await _mediator.Send(command);
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "Job draft updated successfully.",
+                JobId = jobId,
+                IsDraft = true
+            });
+        }
+
+        // =====================================================================
+        // GET ALL DRAFTS (GET /api/Jobs/drafts OR GET /api/Jobs/my-drafts)
+        // =====================================================================
+        [HttpGet("drafts")]
+        [HttpGet("my-drafts")]
+        public async Task<IActionResult> GetMyDrafts()
+        {
+            var recruiterId = GetCurrentRecruiterId();
+
+            if (recruiterId == null)
+                return Unauthorized(new { Success = false, Message = "Unauthorized: Invalid or missing recruiter token claims." });
+
+            var result = await _mediator.Send(
+                new GetJobsByRecruiterQuery
+                {
+                    RecruiterId = recruiterId.Value
+                });
+
+            var drafts = result.Where(x => x.IsDraft).ToList();
+
+            return Ok(new
+            {
+                Success = true,
+                TotalDrafts = drafts.Count,
+                Drafts = drafts
+            });
+        }
+
+        // =====================================================================
         // EDIT / UPDATE JOB (Supported on both /api/Jobs/my-jobs/{id} and /api/Jobs/{id})
         // =====================================================================
         [HttpPut("{id}")]
